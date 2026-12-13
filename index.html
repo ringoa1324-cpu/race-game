@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Velocity Rush — 3D Racing</title>
+<style>
+  :root {
+    --accent: #e5482e;
+    --panel: rgba(12, 15, 20, 0.72);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0b0e13; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: #eef1f5; }
+  #app, #app canvas { position: absolute; inset: 0; }
+
+  #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+
+  #topbar {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 14px; align-items: center;
+    background: var(--panel); padding: 10px 22px; border-radius: 12px;
+    backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.08);
+    font-size: 20px; font-weight: 700; letter-spacing: 1px;
+  }
+  #pos { color: #ffd166; }
+  #time { font-variant-numeric: tabular-nums; min-width: 110px; text-align: center; }
+
+  #times {
+    position: absolute; bottom: 16px; left: 16px;
+    background: var(--panel); padding: 10px 16px; border-radius: 12px;
+    backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.08);
+    font-size: 14px; line-height: 1.7; font-variant-numeric: tabular-nums;
+  }
+  #times span { font-weight: 700; }
+
+  #speed {
+    position: absolute; bottom: 16px; right: 16px;
+    background: var(--panel); padding: 10px 18px; border-radius: 12px;
+    backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.08);
+    text-align: right;
+  }
+  #speedNum { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #speed .unit { font-size: 13px; color: #9aa3ad; margin-left: 4px; }
+
+  #minimap {
+    position: absolute; top: 14px; right: 14px;
+    background: rgba(12, 15, 20, 0.55); border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+
+  #center {
+    position: absolute; top: 32%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 110px; font-weight: 900; text-shadow: 0 4px 24px rgba(0,0,0,0.6);
+    color: #fff; letter-spacing: 4px;
+  }
+  #center.go { color: #6fe86f; }
+
+  .overlay {
+    position: absolute; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, rgba(10,13,18,0.55), rgba(10,13,18,0.92));
+    text-align: center;
+  }
+  .overlay.hidden, .hidden { display: none; }
+  .overlay h1 {
+    font-size: 64px; font-weight: 900; letter-spacing: 6px;
+    background: linear-gradient(180deg, #fff, #ffb199);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    margin-bottom: 8px;
+  }
+  .overlay h2 { font-size: 20px; font-weight: 400; color: #b9c2cc; margin-bottom: 26px; }
+  .controls {
+    background: var(--panel); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 14px; padding: 18px 30px; font-size: 15px; line-height: 2;
+    margin-bottom: 28px; text-align: left;
+  }
+  .controls b {
+    display: inline-block; min-width: 130px; color: #ffd166;
+    font-family: monospace; font-size: 14px;
+  }
+  .presskey {
+    font-size: 18px; letter-spacing: 2px; color: #fff;
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+
+  #results table { border-collapse: collapse; margin-bottom: 30px; font-size: 17px; }
+  #results th, #results td { padding: 8px 26px; text-align: left; }
+  #results th { color: #9aa3ad; font-size: 13px; letter-spacing: 2px; }
+  #results tr.me td { color: #ffd166; font-weight: 700; }
+  #results td:first-child { font-weight: 800; }
+
+  #err {
+    position: absolute; bottom: 10px; left: 10px; right: 10px; z-index: 99;
+    background: #5c1a1a; color: #ffd7d7; padding: 10px 14px; border-radius: 8px;
+    font-family: monospace; font-size: 12px; white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <div id="topbar">
+    <span id="lap">LAP 1/3</span>
+    <span id="pos">P4</span>
+    <span id="time">0:00.000</span>
+  </div>
+  <div id="times">
+    <div>LAST&nbsp;&nbsp;<span id="last">--:--.---</span></div>
+    <div>BEST&nbsp;&nbsp;<span id="best">--:--.---</span></div>
+  </div>
+  <div id="speed"><span id="speedNum">0</span><span class="unit">km/h</span></div>
+  <canvas id="minimap" width="170" height="170"></canvas>
+  <div id="center"></div>
+</div>
+
+<div id="menu" class="overlay">
+  <h1>VELOCITY RUSH</h1>
+  <h2>3-lap circuit race — beat 3 rivals</h2>
+  <div class="controls">
+    <div><b>W / &uarr;</b> accelerate</div>
+    <div><b>S / &darr;</b> brake / reverse</div>
+    <div><b>A D / &larr; &rarr;</b> steer</div>
+    <div><b>SPACE</b> handbrake (drift)</div>
+    <div><b>R</b> reset car onto track</div>
+    <div><b>M</b> mute sound</div>
+  </div>
+  <div class="presskey">PRESS ANY KEY TO RACE</div>
+</div>
+
+<div id="results" class="overlay hidden">
+  <h1>RACE COMPLETE</h1>
+  <h2 id="resSub"></h2>
+  <table>
+    <thead><tr><th>POS</th><th>DRIVER</th><th>TIME</th></tr></thead>
+    <tbody id="resBody"></tbody>
+  </table>
+  <div class="presskey">PRESS R TO RESTART</div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module" src="./game.js"></script>
+</body>
+</html>
